@@ -1,0 +1,9 @@
+services:
+  onetagger:
+    build: .
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./music:/music
+    environment:
+      - RUST_LOG=debug

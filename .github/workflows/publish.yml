@@ -1,0 +1,57 @@
+name: Publish Docker Image
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  publish:
+    runs-on: homelab-runners
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Login to ProGet
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          PROGET_URL=$(gh variable get PROGET_URL -R AhyaanTech/onetagger)
+          PROGET_KEY=$(gh secret get PROGET_KEY -R AhyaanTech/onetagger)
+
+          # Remove protocol from URL for docker login if present, docker login expects registry host
+          REGISTRY_HOST=$(echo $PROGET_URL | sed -e 's|^[^/]*//||' -e 's|/.*$||')
+
+          # Use PROGET_KEY as password. Username can often be anything or specific user.
+          # Assuming 'api' or similar if using API key, or the key itself is needed.
+          # Common pattern for ProGet API keys is username 'api' and password <key> or just the key.
+          # We'll assume the PROGET_KEY is the password and username is 'api' or we use the key for both.
+          # Better: Use the key as password. Username might be 'api'.
+          echo $PROGET_KEY | docker login $REGISTRY_HOST -u api --password-stdin
+
+      - name: Build and Push
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          PROGET_URL=$(gh variable get PROGET_URL -R AhyaanTech/onetagger)
+
+          # Extract registry host and feed path
+          # Example PROGET_URL: proget.homelab.ahyaantech.com/dockerhomelab/
+          # Docker tag should be: proget.homelab.ahyaantech.com/dockerhomelab/onetagger:tag
+
+          # Clean trailing slash
+          REGISTRY_URL=${PROGET_URL%/}
+
+          VERSION=latest
+          if [[ $GITHUB_REF == refs/tags/* ]]; then
+            VERSION=${GITHUB_REF#refs/tags/}
+          fi
+
+          IMAGE_TAG="$REGISTRY_URL/onetagger:$VERSION"
+
+          echo "Building $IMAGE_TAG"
+          docker build -t $IMAGE_TAG .
+
+          echo "Pushing $IMAGE_TAG"
+          docker push $IMAGE_TAG
